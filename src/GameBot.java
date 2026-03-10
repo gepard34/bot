@@ -18,7 +18,9 @@ public class GameBot {
     /** Минимальная прочность: при значении ниже бот выключается. */
     public static final int MIN_DURABILITY = 8;
 
-    private static final int RELOAD_MS = 700;
+    private static final int RELOAD_MS_DEFAULT = 700;
+    private static final int RELOAD_MS_MIN = 300;
+    private static final int RELOAD_MS_MAX = 3000;
     /** Задержка между наведением и выстрелом, чтобы игра успела обработать прицел */
     private static final int AIM_TO_SHOOT_DELAY_MS = 300;
 
@@ -78,6 +80,9 @@ public class GameBot {
     /** Конечная точка свайпа камеры (куда ведём мышь с зажатой ПКМ). */
     private volatile Point cameraEndPoint;
 
+    /** Задержка перезарядки между выстрелами (мс); регулирует скорость стрельбы. */
+    private volatile int reloadMs;
+
     /** Как часто повторять свайп (интервал в секундах) — задаётся в интерфейсе. */
     private volatile double cameraSwipeIntervalSec;
     /** Плавность свайпа 1–10 (больше = плавнее). */
@@ -99,7 +104,14 @@ public class GameBot {
     /** Сколько шагов сделано на текущей стороне прямоугольника */
     private int rectangleStepOnSide;
 
+    private final boolean windowTrackingEnabled;
+
     public GameBot() throws AWTException {
+        this(true);
+    }
+
+    public GameBot(boolean windowTrackingEnabled) throws AWTException {
+        this.windowTrackingEnabled = windowTrackingEnabled;
         this.robot = new Robot();
         this.robot.setAutoDelay(30);
         this.running = false;
@@ -122,6 +134,15 @@ public class GameBot {
         this.cameraSwipeSmoothness = CAMERA_SWIPE_SMOOTHNESS_DEFAULT;
         this.rectangleSideIndex = 0;
         this.rectangleStepOnSide = 0;
+        this.reloadMs = RELOAD_MS_DEFAULT;
+    }
+
+    public void setReloadMs(int ms) {
+        this.reloadMs = Math.max(RELOAD_MS_MIN, Math.min(RELOAD_MS_MAX, ms));
+    }
+
+    public int getReloadMs() {
+        return reloadMs;
     }
 
     public void setCameraSwipeEnabled(boolean enabled) {
@@ -222,7 +243,7 @@ public class GameBot {
         int tipFromLeft = 980;
         int tipFromBottom = 220;
 
-        Optional<Rectangle> window = GameWindowHelper.findGameWindow();
+        Optional<Rectangle> window = windowTrackingEnabled ? GameWindowHelper.findGameWindow() : Optional.empty();
         int hoverX;
         int hoverY;
         int tipX;
@@ -280,7 +301,7 @@ public class GameBot {
     private void runLoop() {
         while (running && !Thread.currentThread().isInterrupted()) {
             try {
-                if (!GameWindowHelper.isGameWindowForeground()) {
+                if (windowTrackingEnabled && !GameWindowHelper.isGameWindowForeground()) {
                     sleep(300);
                     continue;
                 }
@@ -326,13 +347,13 @@ public class GameBot {
                         aim();
                         sleep(AIM_TO_SHOOT_DELAY_MS);
                         pressKey(KeyEvent.VK_1);
-                        sleep(RELOAD_MS);
+                        sleep(reloadMs);
                     }
                     if (running) {
                         aim();
                         sleep(AIM_TO_SHOOT_DELAY_MS);
                         pressKey(KeyEvent.VK_2);
-                        sleep(RELOAD_MS);
+                        sleep(reloadMs);
                     }
                 }
             } catch (InterruptedException e) {
